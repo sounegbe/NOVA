@@ -98,3 +98,48 @@ def test_unknown_capability_fails_closed():
     assert response.status_code == 200
     assert response.json()["decision"] == "not_supported"
     assert response.json()["should_attempt"] is False
+
+
+def test_web_research_format_variants_resolve_to_same_capability():
+    variants = [
+        "web research",
+        "web-research",
+        "web_research",
+        "web   research",
+    ]
+
+    for requested in variants:
+        response = client.post(
+            "/api/capabilities/assess",
+            json={"requested": requested},
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert body["capability"] == "web_research"
+        assert body["supported"] is False
+        assert body["should_attempt"] is False
+
+
+def test_whitespace_only_capability_request_is_rejected():
+    response = client.post(
+        "/api/capabilities/assess",
+        json={"requested": "   "},
+    )
+
+    assert response.status_code == 422
+
+
+def test_whitespace_only_experiment_question_is_rejected():
+    response = client.post(
+        "/api/experiments",
+        json={
+            "question": "   ",
+            "left": 12,
+            "right": 3,
+            "operation": "add",
+            "expected": 15,
+        },
+    )
+
+    assert response.status_code == 422

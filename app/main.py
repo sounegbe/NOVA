@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from research.experiment_engine import Experiment, ExperimentEngine
 from research.capabilities import assess_capability, list_capabilities
@@ -63,6 +63,13 @@ class ExperimentRequest(BaseModel):
     operation: Literal["add", "subtract", "multiply", "divide"]
     expected: float = Field(allow_inf_nan=False)
 
+    @field_validator("question")
+    @classmethod
+    def validate_question(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("question must not be blank")
+        return value.strip()
+
 
 @app.get("/", response_class=HTMLResponse)
 def home() -> HTMLResponse:
@@ -81,6 +88,13 @@ def capabilities() -> dict:
 
 class CapabilityRequest(BaseModel):
     requested: str = Field(min_length=1, max_length=100)
+
+    @field_validator("requested")
+    @classmethod
+    def validate_requested(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("requested capability must not be blank")
+        return value
 
 
 @app.post("/api/capabilities/assess")

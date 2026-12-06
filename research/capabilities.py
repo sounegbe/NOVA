@@ -6,8 +6,8 @@ classifier. Unknown requests are treated as unsupported until reviewed.
 
 from __future__ import annotations
 
+import re
 from typing import Any
-
 
 _CAPABILITIES: dict[str, dict[str, Any]] = {
     "arithmetic": {
@@ -63,7 +63,7 @@ def assess_capability(requested: str) -> dict[str, Any]:
     Unknown capabilities fail closed: NOVA does not claim support unless the
     capability is explicitly registered as implemented.
     """
-    normalized = requested.strip().lower().replace(" ", "_")
+    normalized = re.sub(r"[\s-]+", "_", requested.strip().lower()).strip("_")
     canonical = _ALIASES.get(normalized, normalized)
     details = _CAPABILITIES.get(canonical)
 
