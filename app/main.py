@@ -81,7 +81,7 @@ def home() -> HTMLResponse:
 
 @app.get("/health")
 def health() -> dict[str, str]:
-    return {"status": "ok", "service": "NOVA Research Laboratory", "version": "0.1.0"}
+    return {"status": "ok", "service": "NOVA Research Laboratory", "version": "0.2.0"}
 
 
 @app.get("/api/capabilities")
