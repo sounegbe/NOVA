@@ -1,0 +1,70 @@
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+client = TestClient(app)
+
+
+def test_home_page_renders_nova_inspection_interface():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "NOVA Research Lab" in response.text
+    assert "Run a sample experiment" in response.text
+
+
+def test_health_endpoint_reports_service_status():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_experiment_api_runs_and_returns_all_stages():
+    response = client.post("/api/experiments", json={
+        "question": "Does 12 plus 3 equal 15?",
+        "left": 12,
+        "right": 3,
+        "operation": "add",
+        "expected": 15,
+    })
+    body = response.json()
+    assert response.status_code == 200
+    assert body["status"] == "completed"
+    assert len(body["stages_completed"]) == 9
+    assert body["observation"] == 15
+    assert body["comparison"]["matched_prediction"] is True
+    assert body["model_update"]["observed_result"] == 15
+
+
+def test_mismatched_prediction_is_reported_honestly():
+    response = client.post("/api/experiments", json={
+        "question": "Does 12 plus 3 equal 20?",
+        "left": 12,
+        "right": 3,
+        "operation": "add",
+        "expected": 20,
+    })
+    assert response.status_code == 200
+    assert response.json()["comparison"]["matched_prediction"] is False
+
+
+def test_division_by_zero_is_rejected():
+    response = client.post("/api/experiments", json={
+        "question": "Can we divide by zero?",
+        "left": 10,
+        "right": 0,
+        "operation": "divide",
+        "expected": 0,
+    })
+    assert response.status_code == 422
+    assert "Division by zero" in response.json()["detail"]
+
+
+def test_invalid_operation_is_rejected_by_request_validation():
+    response = client.post("/api/experiments", json={
+        "question": "Invalid operation test",
+        "left": 1,
+        "right": 2,
+        "operation": "execute-code",
+        "expected": 3,
+    })
+    assert response.status_code == 422
