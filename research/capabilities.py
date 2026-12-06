@@ -27,8 +27,8 @@ _CAPABILITIES: dict[str, dict[str, Any]] = {
         "description": "Experiment evidence currently exists only in process memory.",
     },
     "web_research": {
-        "supported": False,
-        "description": "The service does not browse or retrieve live web sources.",
+        "supported": True,
+        "description": "Searches Wikipedia and Crossref public APIs and returns source-attributed evidence for human review.",
     },
     "machine_learning_training": {
         "supported": False,
@@ -45,6 +45,8 @@ _ALIASES = {
     "code_execution": "arbitrary_code_execution",
     "database": "persistent_storage",
     "internet_research": "web_research",
+    "research": "web_research",
+    "online_research": "web_research",
     "ml_training": "machine_learning_training",
 }
 
