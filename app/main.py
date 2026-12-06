@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
@@ -11,11 +10,12 @@ from pydantic import BaseModel, Field, field_validator
 
 from research.experiment_engine import Experiment, ExperimentEngine
 from research.capabilities import assess_capability, list_capabilities
+from research.web_research import research_question
 
 app = FastAPI(
     title="NOVA Research Laboratory",
     description="Run small, transparent experiments through NOVA's nine-stage research cycle.",
-    version="0.1.0",
+    version="0.2.0",
 )
 
 PAGE = r"""<!doctype html>
@@ -32,6 +32,7 @@ main{width:min(1060px,92vw);margin:48px auto 80px}.eyebrow{color:var(--accent);f
 <p class="intro">Turn a question into a testable experiment. Run a controlled action, inspect the observation, compare it with your prediction, and see exactly what NOVA records.</p>
 <div class="cycle" aria-label="Nine-stage research cycle"><span>01 Question</span><span>02 Hypothesis</span><span>03 Prediction</span><span>04 Design</span><span>05 Action</span><span>06 Observation</span><span>07 Comparison</span><span>08 Conclusion</span><span>09 Model update</span></div>
 <section class="panel"><h2>Capability check</h2><p class="muted">Check what this NOVA version can actually do before requesting a task.</p><div class="grid"><div class="field"><label for="capability">Requested capability</label><input id="capability" value="web research" maxlength="100"></div><div class="field" style="justify-content:end"><button id="check-capability" type="button">Check capability</button></div></div><pre id="capability-result" aria-live="polite">Choose a capability and check it.</pre></section>
+<section class="panel"><h2>Research a question</h2><p class="muted">NOVA searches Wikipedia and Crossref. Review original sources; results are evidence leads, not verified conclusions.</p><div class="field"><label for="research-question">Question to investigate</label><input id="research-question" maxlength="240" value="What languages are spoken in Benue State, Nigeria?"></div><button id="research-button" type="button">Search reference sources</button><span id="research-message" class="muted" role="status" style="margin-left:12px"></span><pre id="research-result" aria-live="polite">Your source-attributed report will appear here.</pre></section>
 <section class="panel"><h2>Run a sample experiment</h2><p class="muted">This public demo performs simple arithmetic only. It does not execute code supplied by visitors or call an external AI model.</p>
 <form id="experiment"><div class="grid">
 <div class="field wide"><label for="question">Research question</label><input id="question" maxlength="240" value="Does the selected operation produce the expected result?" required></div>
@@ -41,10 +42,12 @@ main{width:min(1060px,92vw);margin:48px auto 80px}.eyebrow{color:var(--accent);f
 <div class="field"><label for="expected">Expected result</label><input id="expected" type="number" step="any" value="15" required></div>
 </div><button id="run" type="submit">Run experiment</button><span id="message" class="muted" role="status" style="margin-left:12px"></span></form></section>
 <section class="panel result" id="result" aria-live="polite"><div class="eyebrow">Experiment report</div><h2 id="result-title">Result</h2><span id="status" class="status">Completed</span><div class="stages" id="stages"></div><div class="grid"><div><h3>Observation</h3><pre id="observation"></pre></div><div><h3>Comparison</h3><pre id="comparison"></pre></div><div class="wide"><h3>Conclusion</h3><pre id="conclusion"></pre></div><div class="wide"><h3>Model update</h3><pre id="model"></pre></div></div></section>
-<p class="foot">NOVA v0.1.0 · Research evidence is held in memory for this server process only. This demo is a reconstructed foundation, not the recovered historical NOVA source.</p>
+<p class="foot">NOVA v0.2.0 · Research results are returned per request and are not yet saved as persistent knowledge. This demo is a reconstructed foundation, not the recovered historical NOVA source.</p>
 </main><script>
 const capabilityButton=document.querySelector('#check-capability');
 capabilityButton.addEventListener('click',async()=>{capabilityButton.disabled=true;const output=document.querySelector('#capability-result');output.textContent='Checking…';try{const response=await fetch('/api/capabilities/assess',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requested:document.querySelector('#capability').value})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Capability check failed');output.textContent=JSON.stringify(data,null,2);}catch(error){output.textContent=error.message;}finally{capabilityButton.disabled=false;}});
+const researchButton=document.querySelector('#research-button');
+researchButton.addEventListener('click',async()=>{researchButton.disabled=true;const output=document.querySelector('#research-result'),msg=document.querySelector('#research-message');output.textContent='Searching configured sources…';msg.textContent='';try{const response=await fetch('/api/research',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:document.querySelector('#research-question').value,max_results:5})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Research request failed');output.textContent=JSON.stringify(data,null,2);msg.textContent='Research status: '+data.status;}catch(error){msg.textContent=error.message;}finally{researchButton.disabled=false;}});
 const form=document.querySelector('#experiment'),button=document.querySelector('#run'),message=document.querySelector('#message');
 form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;message.textContent='Running experiment…';
 const payload={question:document.querySelector('#question').value,left:Number(document.querySelector('#left').value),right:Number(document.querySelector('#right').value),operation:document.querySelector('#operation').value,expected:Number(document.querySelector('#expected').value)};
@@ -137,3 +140,23 @@ def run_experiment(request: ExperimentRequest) -> dict:
         "error": result.error,
         "model_update": record,
     }
+
+
+class ResearchRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=240)
+    max_results: int = Field(default=5, ge=1, le=5)
+
+    @field_validator("question")
+    @classmethod
+    def validate_question(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("question must not be blank")
+        return value.strip()
+
+
+@app.post("/api/research")
+def run_research(request: ResearchRequest) -> dict:
+    try:
+        return research_question(request.question, request.max_results)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
