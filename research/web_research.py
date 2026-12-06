@@ -49,6 +49,12 @@ class WebResearchService:
             follow_redirects=False,
         )
 
+    def __enter__(self) -> "WebResearchService":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        self.close()
+
     def close(self) -> None:
         if self._owns_client:
             self.client.close()
