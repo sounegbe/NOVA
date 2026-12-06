@@ -8,7 +8,7 @@ client = TestClient(app)
 def test_home_page_renders_nova_inspection_interface():
     response = client.get("/")
     assert response.status_code == 200
-    assert "NOVA Research Lab" in response.text
+    assert "NOVA <span>Research Lab</span>" in response.text
     assert "Run a sample experiment" in response.text
 
 
