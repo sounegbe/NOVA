@@ -68,3 +68,33 @@ def test_invalid_operation_is_rejected_by_request_validation():
         "expected": 3,
     })
     assert response.status_code == 422
+
+
+def test_capabilities_endpoint_lists_verified_capabilities():
+    response = client.get("/api/capabilities")
+    assert response.status_code == 200
+    capabilities = {item["capability"]: item for item in response.json()["capabilities"]}
+    assert capabilities["arithmetic"]["supported"] is True
+    assert capabilities["external_ai_reasoning"]["supported"] is False
+    assert capabilities["persistent_storage"]["supported"] is False
+
+
+def test_capability_assessment_accepts_arithmetic_alias():
+    response = client.post("/api/capabilities/assess", json={"requested": "addition"})
+    assert response.status_code == 200
+    assert response.json()["capability"] == "arithmetic"
+    assert response.json()["should_attempt"] is True
+
+
+def test_capability_assessment_rejects_unavailable_web_research():
+    response = client.post("/api/capabilities/assess", json={"requested": "web research"})
+    assert response.status_code == 200
+    assert response.json()["supported"] is False
+    assert response.json()["should_attempt"] is False
+
+
+def test_unknown_capability_fails_closed():
+    response = client.post("/api/capabilities/assess", json={"requested": "telepathy"})
+    assert response.status_code == 200
+    assert response.json()["decision"] == "not_supported"
+    assert response.json()["should_attempt"] is False
