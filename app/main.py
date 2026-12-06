@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from research.experiment_engine import Experiment, ExperimentEngine
+from research.capabilities import assess_capability, list_capabilities
 
 app = FastAPI(
     title="NOVA Research Laboratory",
@@ -30,6 +31,7 @@ main{width:min(1060px,92vw);margin:48px auto 80px}.eyebrow{color:var(--accent);f
 <div class="eyebrow">Experimental reasoning environment</div><h1>NOVA <span>Research Lab</span></h1>
 <p class="intro">Turn a question into a testable experiment. Run a controlled action, inspect the observation, compare it with your prediction, and see exactly what NOVA records.</p>
 <div class="cycle" aria-label="Nine-stage research cycle"><span>01 Question</span><span>02 Hypothesis</span><span>03 Prediction</span><span>04 Design</span><span>05 Action</span><span>06 Observation</span><span>07 Comparison</span><span>08 Conclusion</span><span>09 Model update</span></div>
+<section class="panel"><h2>Capability check</h2><p class="muted">Check what this NOVA version can actually do before requesting a task.</p><div class="grid"><div class="field"><label for="capability">Requested capability</label><input id="capability" value="web research" maxlength="100"></div><div class="field" style="justify-content:end"><button id="check-capability" type="button">Check capability</button></div></div><pre id="capability-result" aria-live="polite">Choose a capability and check it.</pre></section>
 <section class="panel"><h2>Run a sample experiment</h2><p class="muted">This public demo performs simple arithmetic only. It does not execute code supplied by visitors or call an external AI model.</p>
 <form id="experiment"><div class="grid">
 <div class="field wide"><label for="question">Research question</label><input id="question" maxlength="240" value="Does the selected operation produce the expected result?" required></div>
@@ -41,6 +43,8 @@ main{width:min(1060px,92vw);margin:48px auto 80px}.eyebrow{color:var(--accent);f
 <section class="panel result" id="result" aria-live="polite"><div class="eyebrow">Experiment report</div><h2 id="result-title">Result</h2><span id="status" class="status">Completed</span><div class="stages" id="stages"></div><div class="grid"><div><h3>Observation</h3><pre id="observation"></pre></div><div><h3>Comparison</h3><pre id="comparison"></pre></div><div class="wide"><h3>Conclusion</h3><pre id="conclusion"></pre></div><div class="wide"><h3>Model update</h3><pre id="model"></pre></div></div></section>
 <p class="foot">NOVA v0.1.0 · Research evidence is held in memory for this server process only. This demo is a reconstructed foundation, not the recovered historical NOVA source.</p>
 </main><script>
+const capabilityButton=document.querySelector('#check-capability');
+capabilityButton.addEventListener('click',async()=>{capabilityButton.disabled=true;const output=document.querySelector('#capability-result');output.textContent='Checking…';try{const response=await fetch('/api/capabilities/assess',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requested:document.querySelector('#capability').value})});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Capability check failed');output.textContent=JSON.stringify(data,null,2);}catch(error){output.textContent=error.message;}finally{capabilityButton.disabled=false;}});
 const form=document.querySelector('#experiment'),button=document.querySelector('#run'),message=document.querySelector('#message');
 form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;message.textContent='Running experiment…';
 const payload={question:document.querySelector('#question').value,left:Number(document.querySelector('#left').value),right:Number(document.querySelector('#right').value),operation:document.querySelector('#operation').value,expected:Number(document.querySelector('#expected').value)};
@@ -68,6 +72,20 @@ def home() -> HTMLResponse:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "NOVA Research Laboratory", "version": "0.1.0"}
+
+
+@app.get("/api/capabilities")
+def capabilities() -> dict:
+    return {"capabilities": list_capabilities()}
+
+
+class CapabilityRequest(BaseModel):
+    requested: str = Field(min_length=1, max_length=100)
+
+
+@app.post("/api/capabilities/assess")
+def capability_assessment(request: CapabilityRequest) -> dict:
+    return assess_capability(request.requested)
 
 
 @app.post("/api/experiments")
