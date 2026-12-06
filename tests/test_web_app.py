@@ -10,12 +10,15 @@ def test_home_page_renders_nova_inspection_interface():
     assert response.status_code == 200
     assert "NOVA <span>Research Lab</span>" in response.text
     assert "Run a sample experiment" in response.text
+    assert "Research a question" in response.text
+    assert "/api/research" in response.text
 
 
 def test_health_endpoint_reports_service_status():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+    assert response.json()["version"] == "0.2.0"
 
 
 def test_experiment_api_runs_and_returns_all_stages():
