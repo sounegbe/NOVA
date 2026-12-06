@@ -10,12 +10,15 @@ def test_home_page_renders_nova_inspection_interface():
     assert response.status_code == 200
     assert "NOVA <span>Research Lab</span>" in response.text
     assert "Run a sample experiment" in response.text
+    assert "Research a question" in response.text
+    assert "/api/research" in response.text
 
 
 def test_health_endpoint_reports_service_status():
     response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+    assert response.json()["version"] == "0.2.0"
 
 
 def test_experiment_api_runs_and_returns_all_stages():
@@ -86,11 +89,11 @@ def test_capability_assessment_accepts_arithmetic_alias():
     assert response.json()["should_attempt"] is True
 
 
-def test_capability_assessment_rejects_unavailable_web_research():
+def test_capability_assessment_accepts_source_based_web_research():
     response = client.post("/api/capabilities/assess", json={"requested": "web research"})
     assert response.status_code == 200
-    assert response.json()["supported"] is False
-    assert response.json()["should_attempt"] is False
+    assert response.json()["supported"] is True
+    assert response.json()["should_attempt"] is True
 
 
 def test_unknown_capability_fails_closed():
@@ -117,8 +120,8 @@ def test_web_research_format_variants_resolve_to_same_capability():
         assert response.status_code == 200
         body = response.json()
         assert body["capability"] == "web_research"
-        assert body["supported"] is False
-        assert body["should_attempt"] is False
+        assert body["supported"] is True
+        assert body["should_attempt"] is True
 
 
 def test_whitespace_only_capability_request_is_rejected():
@@ -142,4 +145,34 @@ def test_whitespace_only_experiment_question_is_rejected():
         },
     )
 
+    assert response.status_code == 422
+
+
+def test_research_endpoint_returns_source_attributed_report(monkeypatch):
+    from app import main
+
+    expected = {
+        "status": "completed",
+        "question": "languages in Benue",
+        "summary": "Review the evidence.",
+        "sources": [{"source": "Wikipedia", "title": "Benue State", "url": "https://en.wikipedia.org/wiki/Benue_State"}],
+        "source_errors": [],
+        "limitations": [],
+        "retrieved_at": "2026-12-06T00:00:00+00:00",
+    }
+    monkeypatch.setattr(main, "research_question", lambda question, max_results: expected)
+
+    response = client.post("/api/research", json={"question": "languages in Benue"})
+
+    assert response.status_code == 200
+    assert response.json() == expected
+
+
+def test_research_endpoint_rejects_blank_question():
+    response = client.post("/api/research", json={"question": "   "})
+    assert response.status_code == 422
+
+
+def test_research_endpoint_enforces_result_limit():
+    response = client.post("/api/research", json={"question": "Benue", "max_results": 6})
     assert response.status_code == 422
